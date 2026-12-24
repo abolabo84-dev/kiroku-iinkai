@@ -354,6 +354,9 @@ document.querySelectorAll(".tab-bar button").forEach(b=>{
 // 10/25・10/26：「一回外して付け直す」は2回とも効かんかった（bottom 1048・vh 778・after 1048＝縦向きの高さのまま）。
 // 下の端（bottom:0）の基準が古い高さのまま残っとると見て、ずれたら「上から何px」で置き直す（fix:"top"）。
 // いったん上から置いたら、そのあとは画面の高さが変わるたびに置き直す（縦横どっちでも合う）。
+// 12/11・12/24（2回）：文字の欄からぬけた直後、visualViewport の高さが -32 や 273 になり、それを信じて
+// 正しい位置におった帯を画面の外へ動かしとった。10/27〜12/24 の置き直し129回のうち、うまくいった126回は
+// どれも「帯の下端＝innerHeight」。なので合わせる先は innerHeight にして、vh は記録だけ残す。
 let lastVp="";
 function checkTabBar(why){
   const a=document.activeElement;
@@ -362,12 +365,13 @@ function checkTabBar(why){
   const vh=Math.round(vv ? vv.height+vv.offsetTop : innerHeight);
   const vp=[innerHeight, vh, document.documentElement.clientHeight, screen.width, screen.height].join(",");
   if(vp!==lastVp){ lastVp=vp; logEv("vp",{why, ih:innerHeight, vh, ch:document.documentElement.clientHeight, sw:screen.width, sh:screen.height}); }
-  if(bar.dataset.pin) bar.style.top=(vh-bar.offsetHeight)+"px";
-  const bottom=Math.round(bar.getBoundingClientRect().bottom);
-  if(Math.abs(bottom-vh)<=2) return;
-  const pinned=!!bar.dataset.pin;
-  bar.dataset.pin="1"; bar.style.bottom="auto"; bar.style.top=(vh-bar.offsetHeight)+"px";
-  logEv("tabbar-off",{why, bottom, vh, ih:innerHeight, fix:"top", pinned, after:Math.round(bar.getBoundingClientRect().bottom)});
+  const at=()=>Math.round(bar.getBoundingClientRect().bottom), bottom=at();
+  if(Math.abs(bottom-innerHeight)<=2) return;
+  const pinned=!!bar.dataset.pin, top=innerHeight-bar.offsetHeight;
+  bar.dataset.pin="1"; bar.style.bottom="auto"; bar.style.top=top+"px";
+  const gap=innerHeight-at();                       // iOSで画面ごとずれとる時は、置いた数字と見える位置がちがう。その差を足す
+  if(gap) bar.style.top=(top+gap)+"px";
+  logEv("tabbar-off",{why, bottom, vh, ih:innerHeight, fix:"ih", pinned, after:at()});
 }
 document.addEventListener("focusout",()=>setTimeout(()=>checkTabBar("focusout"),400));
 document.addEventListener("visibilitychange",()=>{ if(!document.hidden) setTimeout(()=>checkTabBar("show"),400); });
