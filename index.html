@@ -557,7 +557,7 @@ function renderCal(){
 // untilがあるのは「この期間のあいだに自宅で受ける」タイプ（進学くらぶの配信テスト）
 // ponytail: 後期の週テストは毎週あるはずやが、第1回だけ入れとく。
 //           カウントダウンが週テストで埋まらんか様子を見てから足す
-const TESTS=[
+const PUBLIC_TESTS=[
   {d:"2026-08-10",n:"第2回 講習会判定テスト",until:"2026-08-12",note:"10日の正午から12日の正午までに受ける"},
   {d:"2026-08-29",n:"後期第1回 週テスト",until:"2026-08-31",note:"29日の正午から31日の正午までに受ける"},
   {d:"2026-09-06",n:"合不合判定テスト 第3回"},
@@ -566,11 +566,22 @@ const TESTS=[
   {d:"2026-10-11",n:"合不合判定テスト 第4回"},
   {d:"2026-11-15",n:"合不合判定テスト 第5回"},
   {d:"2026-12-06",n:"合不合判定テスト 第6回"}];
-// 期間のあるテストは、その期間の日ぜんぶにカレンダーの印をつける
-const TESTDAYS=new Set(TESTS.flatMap(t=>{
-  const out=[t.d]; let c=t.d;
-  while(t.until&&c<t.until){ c=addDays(c,1); out.push(c); }
-  return out; }));
+// 本人だけの予定（2026-12-31 なごみ「カレンダーに追加しておいてください」）。
+// ⚠ このファイルは誰でも読める。学校名や日付をここに書かんこと。中身は非公開の倉庫の YOTEI_PATH にだけ置く。
+// 名前が evlog- で始まるのは、中継サーバが通す名前に合わせたから（端末の印は英数字だけなので「_」つきとは重ならん）
+const YOTEI_PATH="evlog-_yotei.json";
+let TESTS=[], TESTDAYS=new Set();
+function setYotei(list){
+  const mine=(Array.isArray(list)?list:[]).filter(t=>t&&/^\d{4}-\d{2}-\d{2}$/.test(t.d)&&typeof t.n==="string")
+    .map(t=>({d:t.d, n:t.n.replace(/[<>&"]/g,"")}));
+  TESTS=[...PUBLIC_TESTS,...mine].sort((a,b)=>a.d<b.d?-1:1);
+  // 期間のあるテストは、その期間の日ぜんぶにカレンダーの印をつける
+  TESTDAYS=new Set(TESTS.flatMap(t=>{
+    const out=[t.d]; let c=t.d;
+    while(t.until&&c<t.until){ c=addDays(c,1); out.push(c); }
+    return out; }));
+  return mine.length; }
+try{ setYotei(JSON.parse(localStorage.getItem("kiroku-yotei")||"[]")); }catch(e){ setYotei([]); }
 // 日付文字列の計算。時差もサマータイムも関係ないよう、正午どうしで引く
 function dnum(ds){ const [y,m,d]=ds.split("-").map(Number); return new Date(y,m-1,d,12); }
 function dayDiff(a,b){ return Math.round((dnum(b)-dnum(a))/86400000); }
@@ -1126,6 +1137,11 @@ async function syncNow(){
     // 操作ログは端末別ファイルに（失敗しても無視）
     try{ const p=`evlog-${devId}.json`; const {sha}=await ghRead(p);
       await ghWrite(p,evlog,sha); }catch(e){}
+    // 本人だけの予定を取ってくる（アプリからは書かん。取れん時は前に取ったぶんのまま）
+    try{ const {data}=await ghRead(YOTEI_PATH); const j=JSON.stringify(data);
+      if(data&&j!==localStorage.getItem("kiroku-yotei")){
+        localStorage.setItem("kiroku-yotei",j); logEv("yotei-load",{n:setYotei(data)});
+        if(document.querySelector("#view-cal.active")) renderCal(); } }catch(e){}
     // 写真キューをアップロード（失敗分は次回に持ち越し）
     for(const id of [...photoQueue]){ try{
       const durl=await idbGet(id).catch(()=>null) || pendingPhotos[id];
@@ -1167,7 +1183,7 @@ document.addEventListener("visibilitychange",()=>{ if(!document.hidden&&getToken
 if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js")
   .catch(e=>logEv("sw-fail",{m:String(e).slice(0,80)}));
   // 効いたかを倉庫から確かめられるように（ctl:true＝このページは控えを持っとる）
-  navigator.serviceWorker.ready.then(()=>logEv("sw-ok",{ctl:!!navigator.serviceWorker.controller, v:"1231"})); }
+  navigator.serviceWorker.ready.then(()=>logEv("sw-ok",{ctl:!!navigator.serviceWorker.controller, v:"1231b"})); }
 if(!navigator.onLine) logEv("offline-open",{});
 window.addEventListener("offline",()=>logEv("offline",{}));
 window.addEventListener("online",()=>{ logEv("online",{}); if(getToken()) syncNow(); });
